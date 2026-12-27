@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GASGUARD IoT Mini</title>
+<style>
+:root{--bg:#eef3f4;--teks:#13242d;--kartu:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1b21;--teks:#e7eff1;--kartu:#19292f}}
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--teks);max-width:640px;margin:auto;padding:20px;line-height:1.6}
+.kartu{background:var(--kartu);border-radius:10px;padding:18px;margin:16px 0}
+#status{font-size:2.4rem;font-weight:800;text-align:center;padding:36px 10px;border-radius:10px;background:#62727a;color:#fff}
+#status.aman{background:#176b45}#status.bahaya{background:#b3261e}
+input,button{font:inherit;padding:10px;border-radius:6px;border:1px solid #8a9aa0;width:100%;margin-top:8px}
+button{background:#ffd21f;color:#13242d;font-weight:700;border:0;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>GASGUARD IoT Mini</h1>
+<p>Pemantau kebocoran gas LPG dengan ESP32, sensor MQ-5, buzzer, Blynk, dan Telegram.</p>
+<div id="status" role="status">Belum terhubung</div>
+<p id="alat"></p>
+<div class="kartu">
+  <label for="token">Token Blynk (hanya disimpan di browser ini)</label>
+  <input id="token" type="password" autocomplete="off">
+  <button id="sambung">Hubungkan</button>
+</div>
+<div class="kartu">
+  <h2>Riwayat selama halaman dibuka</h2>
+  <ul id="riwayat"></ul>
+</div>
+<div class="kartu">
+  <h2>Jika status bahaya</h2>
+  <ul>
+    <li>Jangan menyalakan api atau menekan sakelar listrik.</li>
+    <li>Buka pintu dan jendela, lalu keluar rumah.</li>
+    <li>Hubungi 112 atau 113 dari tempat aman.</li>
+  </ul>
+</div>
+<script>
+const el = id => document.getElementById(id);
+const API = 'https://blynk.cloud/external/api/';
+let token = '', terakhir = null, timer;
+try { el('token').value = localStorage.getItem('blynk') || ''; } catch (e) {}
+
+async function ambil(path) {
+  const r = await fetch(API + path, {cache: 'no-store'});
+  if (!r.ok) throw new Error(r.status);
+  return (await r.text()).trim();
+}
+function tampil(kelas, teks) {
+  el('status').className = kelas;
+  el('status').textContent = teks;
+}
+async function cek() {
+  try {
+    const t = encodeURIComponent(token);
+    const online = await ambil('isHardwareConnected?token=' + t);
+    if (online !== 'true') {
+      tampil('', 'Alat offline');
+      el('alat').textContent = 'Periksa daya dan Wi-Fi ESP32.';
+    } else {
+      const bahaya = Number(await ambil('get?token=' + t + '&V0')) === 1;
+      tampil(bahaya ? 'bahaya' : 'aman', bahaya ? 'BAHAYA' : 'NORMAL');
+      el('alat').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+      if (bahaya !== terakhir) {
+        const li = document.createElement('li');
+        li.textContent = new Date().toLocaleString('id-ID') + ': ' + (bahaya ? 'Gas terdeteksi' : 'Normal');
+        el('riwayat').prepend(li);
+        terakhir = bahaya;
+      }
+    }
+  } catch (e) {
+    tampil('', 'Gagal terhubung');
+    el('alat').textContent = 'Periksa token dan koneksi internet.';
+  }
+  timer = setTimeout(cek, 3000);
+}
+let sibuk = false;
+el('sambung').onclick = () => {
+  token = el('token').value.trim();
+  if (!token || sibuk) return;
+  sibuk = true;
+  try { localStorage.setItem('blynk', token); } catch (e) {}
+  el('sambung').textContent = 'Terhubung otomatis';
+  el('sambung').disabled = el('token').disabled = true;
+  cek();
+};
+</script>
+</body>
+</html>
